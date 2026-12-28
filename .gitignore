@@ -1,0 +1,5 @@
+# Own settings: board address and ports
+call_window.json
+__pycache__/
+*.part
+*.part.svg

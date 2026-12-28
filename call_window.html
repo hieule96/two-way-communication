@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Two-way communication</title><link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:dark;--bg:#171a19;--panel:#1f2422;--ink:#e6eae7;--soft:#9aa6a1;--line:#36403c;--act:#5cc4b4;--bad:#ff9288}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+#stage{min-height:0;position:relative;display:grid;place-items:center;overflow:auto;padding:16px}
+#remote{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#me{position:absolute;right:16px;bottom:16px;width:24%;max-width:240px;border-radius:6px;border:1px solid var(--line);background:#000;transform:scaleX(-1)}
+#wait{color:var(--soft)}
+form{width:100%;max-width:400px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:24px;display:grid;gap:16px}
+h1{font-size:22px;margin:0}
+label,fieldset{display:grid;gap:4px}fieldset{border:0;margin:0;padding:0;gap:16px}
+small{color:var(--soft);font-size:13px}legend{padding:0}
+input,select,button{font:inherit;color:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;align-items:end}
+button{cursor:pointer;width:auto;padding:8px 16px}button:disabled,input:disabled,select:disabled,.link:has([type=checkbox]:not(:checked)) label{opacity:.45}
+#go{background:var(--act);border-color:var(--act);color:#10201d;font-weight:600}
+#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line)}
+#links{flex:1;display:flex;flex-wrap:wrap;gap:8px}
+#links button{display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:center;text-align:left;padding:6px 12px;min-width:168px;font-variant-numeric:tabular-nums}
+#links small{grid-column:2}
+.dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--soft)}
+[aria-checked=true]{border-color:var(--act)}[aria-checked=true] .dot{background:var(--act);border-color:var(--act)}
+.link{display:grid;grid-template-columns:auto 1fr 88px;gap:8px;align-items:center}.link input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--act)}
+#end{background:#b3261e;border-color:#b3261e;color:#fff;font-weight:600}
+#bar [aria-pressed=true]{border-color:var(--bad);color:var(--bad)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:392px minmax(0,1fr)}
+main.calling{grid-template-columns:minmax(320px,2fr) minmax(0,3fr)}
+main.calling.alone{grid-template-columns:minmax(0,1fr)}.calling.alone #how{display:none}
+#how{display:flex;flex-direction:column;min-height:0;background:#121212;border-left:1px solid var(--line)}
+#how header{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line)}h2{flex:1;font-size:16px;margin:0}
+#sheet{flex:1;min-height:0;overflow:auto;display:flex}#sheet>*{margin:auto}#sheet .draw{width:100%}#sheet.full .draw{width:auto}#sheet p{padding:16px}
+.err{color:var(--bad)}.err:empty{display:none}#bar .err{flex-basis:100%}
+@media(max-width:1100px){body{height:auto;min-height:100vh}main,main.calling{grid-template-columns:minmax(0,1fr)}.calling #stage{min-height:60vh}#how{border-left:0;border-top:1px solid var(--line)}}
+:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+</style></head><body>
+<main id="work"><div id="stage">
+<form id="form"><h1>Two-way communication</h1>
+<label>Call<select name="target"><option value="board">Board</option><option value="echo">Echo on this PC (no board)</option></select></label>
+<fieldset id="board"><label>IP address<input name="host" autocomplete="off"></label>
+</fieldset>
+<fieldset style="gap:8px" id="pipes"><legend>Pipelines at the start</legend>
+<div class="link"><input type="checkbox" name="audio_on" id="a1" checked><label for="a1">Sound to the board</label><input name="audio" value="5001" inputmode="numeric" aria-label="Sound to the board, TCP port"></div>
+<div class="link"><input type="checkbox" name="video_on" id="a2" checked><label for="a2">Video to the board</label><input name="video" value="5002" inputmode="numeric" aria-label="Video to the board, TCP port"></div>
+<div class="link"><input type="checkbox" name="speaker_on" id="a3" checked><label for="a3">Sound from the board</label><input name="speaker" value="5003" inputmode="numeric" aria-label="Sound from the board, TCP port"></div>
+<div class="link"><input type="checkbox" name="remote_on" id="a4" checked><label for="a4">Video from the board</label><input name="remote" value="5004" inputmode="numeric" aria-label="Video from the board, TCP port"></div>
+<small>With the TCP port the board listens on. You can switch each one during the call.</small></fieldset>
+<fieldset id="formats"><div class="row"><label>Board sound<select name="rate"><option value="16000">16 kHz</option><option value="48000">48 kHz</option></select></label>
+<label>Sample<select name="bits"><option value="16">16-bit</option><option value="32" selected>32-bit</option></select></label>
+<label>Channels<select name="channels"><option value="1">Mono</option><option value="2">Stereo</option></select></label></div>
+<label>Video from the board<select name="format"><option value="jpeg">JPEG</option><option value="rgb565">Raw RGB565</option><option value="yuyv">Raw YUYV</option></select></label>
+<div class="row" id="raw"><label>Width<input name="width" value="320" inputmode="numeric"></label><label>Height<input name="height" value="240" inputmode="numeric"></label></div></fieldset>
+<div class="row"><label>Webcam size<select name="size"><option>320x240</option><option selected>640x480</option><option>1280x720</option></select></label>
+<label>Frames per second<select name="fps"><option>5</option><option>10</option><option selected>15</option><option>30</option></select></label></div>
+<div id="msg" class="err" role="alert"></div><button id="go">Call</button></form>
+<div id="wait" hidden>Waiting for the board's video</div>
+<img id="remote" alt="Video from the board" hidden>
+<video id="me" muted playsinline hidden aria-label="Your webcam"></video></div>
+<section id="how" aria-labelledby="howt"><header><h2 id="howt">How it works</h2><button id="zoom" aria-pressed="false">Full size</button></header>
+<div id="sheet" tabindex="0"></div></section></main>
+<div id="bar" hidden><div id="links"></div>
+<button id="mute" aria-pressed="false">Mute</button><button id="cam" aria-pressed="false">Camera off</button><button id="side">Hide schematic</button><button id="end">Hang up</button>
+<div id="linkerr" class="err" role="alert"></div></div>
+<script>
+const $=id=>document.getElementById(id),form=$('form'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const post=async(path,body)=>{let r;try{r=await fetch(path,{method:'POST',body})}catch{throw Error('call_window.py is not running')}
+ if(!r.ok)throw Error((await r.json()).error)};
+const NAMES={audio:'Sound to the board',video:'Video to the board',speaker:'Sound from the board',remote:'Video from the board'};
+const UNITS={audio:'packets/s',video:'fps',speaker:'blocks/s',remote:'fps'};
+const worklets=`registerProcessor('mic',class extends AudioWorkletProcessor{constructor(){super();this.b=new Int16Array(960);this.n=0}
+process(i){const c=i[0][0];for(let k=0;k<128;k++){this.b[this.n++]=c?Math.max(-1,Math.min(1,c[k]))*32767:0;
+if(this.n===960){this.port.postMessage(this.b.slice());this.n=0}}return true}});
+registerProcessor('player',class extends AudioWorkletProcessor{constructor(o){super();this.ch=o.processorOptions.channels;
+// Start with 80 ms in hand; when more than 300 ms pile up, skip back to 80 ms
+this.low=sampleRate*.08|0;this.high=sampleRate*.3|0;this.size=sampleRate;this.b=new Float32Array(this.size*this.ch);this.r=this.w=0;this.on=false;
+this.port.onmessage=e=>{const d=e.data,ch=this.ch;for(let k=0;k<d.length;k+=ch){const at=this.w++%this.size*ch;for(let j=0;j<ch;j++)this.b[at+j]=d[k+j]}
+if(this.w-this.r>this.high)this.r=this.w-this.low}}
+process(_,[out]){const n=out[0].length,have=this.w-this.r;if(!this.on&&have<this.low)return true;this.on=have>=n;if(!this.on)return true;
+for(let k=0;k<n;k++){const at=this.r++%this.size*this.ch;for(let j=0;j<this.ch;j++)out[j][k]=this.b[at+j]}return true}})`;
+const audio=async rate=>{const x=new AudioContext(rate);await x.audioWorklet.addModule(URL.createObjectURL(new Blob([worklets],{type:'text/javascript'})));return x};
+let call=null;
+// The form keeps its values in call_window.json, through the backend
+const fields=[...form.elements].filter(e=>e.name),key=e=>e.type==='checkbox'?'checked':'value';
+const save=()=>post('/config',JSON.stringify(Object.fromEntries(fields.map(e=>[e.name,e[key(e)]])))).catch(x=>$('msg').textContent=x.message);
+async function load(){try{const r=await fetch('/config'),old=await r.json();if(!r.ok)throw Error(old.error);
+ for(const e of fields)if(e.name in old)e[key(e)]=old[e.name];show();form.onchange=()=>{show();save()}}catch(x){$('msg').textContent=x.message}}
+let sheet=null; // the schematic on screen
+const show=()=>{const echo=form.target.value==='echo';$('board').hidden=$('formats').hidden=echo;
+ for(const k in NAMES)form.elements[k].hidden=echo;$('raw').hidden=form.format.value==='jpeg';
+ for(const [k,names] of Object.entries({audio:['audio'],video:['video','size','fps'],speaker:['speaker','rate','bits','channels'],remote:['remote','format','width','height']}))
+  for(const n of names)form.elements[n].disabled=!form.elements[k+'_on'].checked;
+ paint()};form.onchange=show;show();load();
+const deviceError={NotAllowedError:'Allow the microphone and camera for this page, then try again',NotFoundError:'No microphone or camera found',NotReadableError:'The microphone or camera is used by another program'};
+const say=x=>deviceError[x.name]||x.message;
+const buttons={};for(const k in NAMES){const b=document.createElement('button'),dot=document.createElement('span'),name=document.createElement('span'),rate=document.createElement('small');
+ b.setAttribute('role','switch');dot.className='dot';name.textContent=NAMES[k];b.append(dot,name,rate);b.rate=rate;b.onclick=()=>flip(k);$('links').append(b);buttons[k]=b}
+const mark=(k,on)=>{buttons[k].setAttribute('aria-checked',on);if(!on)buttons[k].rate.textContent='Off';paint()};
+
+form.onsubmit=async e=>{e.preventDefault();$('msg').textContent='';$('go').disabled=true;
+ const f=Object.fromEntries(fields.filter(e=>e.type!=='checkbox'||e.checked).map(e=>[e.name,e.value])),[w,h]=f.size.split('x').map(Number),c={on:true,w,h,period:1000/f.fps,abort:new AbortController()};
+ try{
+  const media=f.audio_on||f.video_on?await devices(c,f.audio_on,f.video_on):null;
+  await post('/call',JSON.stringify(f));call=c;
+  for(const k in NAMES)mark(k,!!f[k+'_on']);
+  if(media)await capture(c,media);
+  form.hidden=true;$('work').classList.add('calling');$('bar').hidden=false;$('remote').src='/remote?'+Date.now();picture(!!f.remote_on,false);
+  play(c).catch(x=>{if(c.on)$('linkerr').textContent='Sound from the board: '+say(x)});
+  watch(c);
+ }catch(x){stop(c);if(call===c)hangup();$('msg').textContent=say(x)}
+ $('go').disabled=false};
+
+const devices=(c,mic,cam)=>navigator.mediaDevices.getUserMedia({audio:mic?{echoCancellation:true,noiseSuppression:true}:false,video:cam?{width:{ideal:c.w},height:{ideal:c.h}}:false});
+async function capture(c,media){
+ const mic=media.getAudioTracks(),cam=media.getVideoTracks();
+ if(!c.on){media.getTracks().forEach(t=>t.stop());return}
+ mic.forEach(t=>t.enabled=$('mute').ariaPressed!=='true');cam.forEach(t=>t.enabled=$('cam').ariaPressed!=='true');
+ if(mic.length){c.mic=new MediaStream(mic);await sound(c)}
+ if(cam.length){c.cam=new MediaStream(cam);$('me').srcObject=c.cam;$('me').hidden=false;await $('me').play();frames(c,c.cam)}
+ local(c)}
+function release(c,kind){ // the microphone or camera light goes off with its pipeline
+ if(kind==='audio'&&c.mic){c.mic.getTracks().forEach(t=>t.stop());c.mic=null;c.ctx?.close();c.ctx=null}
+ if(kind==='video'&&c.cam){c.cam.getTracks().forEach(t=>t.stop());c.cam=null;$('me').srcObject=null;$('me').hidden=true}
+ local(c)}
+const local=c=>{$('mute').disabled=!c.mic;$('cam').disabled=!c.cam};
+
+async function flip(k){const c=call,on=buttons[k].getAttribute('aria-checked')!=='true';if(!c)return;
+ $('linkerr').textContent=c.note='';buttons[k].disabled=true;c.busy=(c.busy||0)+1;c.flips=(c.flips||0)+1;
+ try{await post('/switch',JSON.stringify({link:k,on}));
+  if(on&&(k==='audio'||k==='video')){
+   try{await capture(c,await devices(c,k==='audio',k==='video'))}catch(x){await post('/switch',JSON.stringify({link:k,on:false}));throw x}}
+  if(!on)release(c,k);
+  mark(k,on);if(k==='remote')picture(on,false);
+ }catch(x){mark(k,false);if(k==='remote')picture(false);c.note=say(x);$('linkerr').textContent=c.note}
+ c.busy--;buttons[k].disabled=false}
+function picture(on,seen){$('remote').hidden=!on||!seen;$('wait').hidden=on&&seen;$('wait').textContent=on?"Waiting for the board's video":'Video from the board is off'}
+
+async function sound(c){
+ c.ctx=await audio({sampleRate:48000});
+ const mic=new AudioWorkletNode(c.ctx,'mic'),from=c.mic;c.ctx.createMediaStreamSource(from).connect(mic).connect(c.ctx.destination);
+ let chain=Promise.resolve();mic.port.onmessage=e=>{if(c.on&&c.mic===from)chain=chain.then(()=>c.on&&post('/sound',e.data)).catch(()=>{})}}
+async function play(c){
+ const {rate,channels,bits}=(await(await fetch('/state')).json()).sound;
+ c.out=await audio({sampleRate:rate});if(!c.on){c.out.close();return}
+ const node=new AudioWorkletNode(c.out,'player',{numberOfInputs:0,outputChannelCount:[channels],processorOptions:{channels}});
+ c.player=node;node.connect(c.out.destination);
+ const reader=(await fetch('/listen',{signal:c.abort.signal})).body.getReader(),size=bits/8;let rest=new Uint8Array(0);
+ for(;;){const {done,value}=await reader.read();if(done||!c.on)return;
+  const all=new Uint8Array(rest.length+value.length);all.set(rest);all.set(value,rest.length);
+  const n=Math.floor(all.length/(size*channels))*size*channels;rest=all.slice(n);
+  if(n)node.port.postMessage(Float32Array.from(bits===32?new Int32Array(all.buffer,0,n/4):new Int16Array(all.buffer,0,n/2),v=>v/2**(bits-1)))}}
+async function frames(c,from){
+ const {w,h}=c,v=$('me'),cv=document.createElement('canvas'),g=cv.getContext('2d');cv.width=w;cv.height=h;
+ while(c.on&&c.cam===from){const t=performance.now();
+  const s=Math.max(w/v.videoWidth,h/v.videoHeight),dw=v.videoWidth*s,dh=v.videoHeight*s;
+  g.drawImage(v,(w-dw)/2,(h-dh)/2,dw,dh);
+  const jpeg=await new Promise(r=>cv.toBlob(r,'image/jpeg',.7));
+  if(c.on&&c.cam===from&&jpeg)await post('/frame',jpeg).catch(()=>{});
+  await sleep(Math.max(0,c.period-(performance.now()-t)))}}
+async function watch(c){let old=null,at=0;
+ while(c.on){try{const flips=c.flips,s=await(await fetch('/state')).json(),now=performance.now();
+   if(!c.on)return;
+   if(!s.active){hangup();$('msg').textContent='The call ended';return}
+   // A switch moved while this reply was on its way: it is out of date
+   if(c.busy||flips!==c.flips){await sleep(200);continue}
+   for(const k in NAMES){const {on}=s.links[k];
+    mark(k,on);if(!on)release(c,k);
+    if(on&&old)buttons[k].rate.textContent=Math.round((s.count[k]-old[k])*1000/(now-at))+' '+UNITS[k]+(k==='audio'&&s.dropped?', '+s.dropped+' dropped':'');
+    if(k==='remote')picture(on,on&&(!!old&&s.count.remote>old.remote||!$('remote').hidden))}
+   const err=Object.values(s.links).map(l=>l.error).filter(Boolean).join('. ')||c.note||'';if($('linkerr').textContent!==err)$('linkerr').textContent=err;
+   old=s.count;at=now}catch{$('linkerr').textContent='call_window.py is not running'}
+  await sleep(1000)}}
+const stop=c=>{c.on=false;c.abort.abort();release(c,'audio');release(c,'video');c.out?.close()};
+function hangup(){if(!call)return;stop(call);call=null;navigator.sendBeacon('/hangup');
+ $('remote').removeAttribute('src');$('linkerr').textContent='';
+ for(const id of['remote','me','wait','bar'])$(id).hidden=true;form.hidden=false;$('work').classList.remove('calling');paint();
+ for(const id of['mute','cam'])$(id).ariaPressed='false'}
+const toggle=(id,stream)=>$(id).onclick=()=>{const off=$(id).ariaPressed!=='true';$(id).ariaPressed=String(off);
+ call?.[stream]?.getTracks().forEach(t=>t.enabled=!off)};
+// Cells of call-window.drawio that belong to each pipeline
+const CELLS={audio:'mic pcm enc cut snd src dec i2s i0 i2 i3 i6 i7 h1 t1 la0 lt0',video:'cam jpg vtx vsrc vdec disp i1 i8 i9 h2 t2 la1 lt1',
+ speaker:'spk ply sq srx ssnk bmic s1 s2 s3 s4 s5 la4 lt4',remote:'view last split conv vsnk bcam i4 i5 i10 h3 t3 la2 lt2'};
+const BOARD='src dec i2s vsrc vdec disp vsnk bcam ssnk bmic i6 i7 i8 i9 i10 s3';
+const val=n=>form.elements[n].value.trim(),echoing=()=>val('target')==='echo',jpeg=()=>echoing()||val('format')==='jpeg';
+const live=k=>call?buttons[k].getAttribute('aria-checked')==='true':form.elements[k+'_on'].checked;
+const tcp=k=>(echoing()?'TCP on this PC':val(k)?'TCP '+val(k):'TCP port not set')+(live(k)?'':', off');
+const pcm=()=>echoing()?'48 kHz, 16-bit, mono':val('rate')/1000+' kHz, '+val('bits')+'-bit, '+(val('channels')==='1'?'mono':'stereo');
+const raw=()=>val('format').toUpperCase(),dims=()=>val('width')+'x'+val('height');
+// [cell, line, text the drawing holds, text from the settings]; a line edited in draw.io is left alone
+const TEXTS=[['t1',0,/^TCP/,()=>tcp('audio')],['t2',0,/^TCP/,()=>tcp('video')],['s5',0,/^TCP/,()=>tcp('speaker')],['t3',0,/^TCP/,()=>tcp('remote')],
+ ['jpg',2,/^5 to 30 fps$/,()=>val('size')+', '+val('fps')+' fps'],['s5',1,/^raw PCM$/,()=>'PCM '+pcm().split(',')[0]],['bmic',1,/^16 kHz, 32-bit PCM$/,pcm],
+ ['t3',1,/^raw or JPEG$/,()=>jpeg()?'JPEG frames':raw()+' '+dims()],['conv',1,/^raw RGB565/,()=>jpeg()?'JPEG frames, used as they are':'raw '+raw()+' goes through ffmpeg to JPEG'],
+ ['bcam',1,/^raw frames, or JPEG$/,()=>jpeg()?'JPEG frames':'raw '+raw()+' frames'],['bcam',2,/^if an encoder/,()=>jpeg()?'encoded on the board':dims()],
+ ['rt',0,/^Board$/,()=>echoing()?'Board: replaced by the echo on this PC':'Board'+(val('host')?' at '+val('host'):'')]];
+function paint(){if(!sheet)return;
+ for(const [node,text] of sheet.texts)node.data=text();
+ const grey=new Set(echoing()?BOARD.split(' '):[]);
+ for(const k in CELLS)if(!live(k))CELLS[k].split(' ').forEach(id=>grey.add(id));
+ for(const id of Object.values(CELLS).join(' ').split(' ')){const g=sheet.cell(id);if(g)g.style.cssText=grey.has(id)?'opacity:.3;filter:grayscale(1)':''}}
+async function schematic(){const box=$('sheet'),p=document.createElement('p');p.textContent='Drawing the schematic';box.replaceChildren(p);
+ try{const r=await fetch('/schematic');if(!r.ok)throw Error((await r.json()).error);
+  const svg=new DOMParser().parseFromString(await r.text(),'image/svg+xml').documentElement;
+  if(svg.localName!=='svg')throw Error('call-window.svg is not a drawing');
+  const host=document.createElement('div');host.className='draw';host.setAttribute('role','img');host.setAttribute('aria-label','Schematic of the four pipelines between this page, the Python backend and the board');
+  // A shadow root keeps the style of this page out of the drawing
+  const root=host.attachShadow({mode:'open'}),style=document.createElement('style');style.textContent='svg{display:block;width:100%;height:auto}:host-context(.full) svg{width:'+svg.getAttribute('width')+'}';
+  root.append(style,document.importNode(svg,true));
+  const cell=id=>root.querySelector(`[data-cell-id="${id}"]`),texts=[];
+  for(const [id,line,holds,text] of TEXTS){const f=cell(id)?.querySelector('foreignObject');if(!f)continue;
+   const w=document.createTreeWalker(f,NodeFilter.SHOW_TEXT),nodes=[];while(w.nextNode())if(w.currentNode.data.trim())nodes.push(w.currentNode);
+   if(nodes[line]&&holds.test(nodes[line].data.trim()))texts.push([nodes[line],text])}
+  sheet={cell,texts};paint();box.replaceChildren(host)}
+ catch(x){p.className='err';p.textContent=x instanceof TypeError?'call_window.py is not running':x.message}}
+schematic();
+$('side').onclick=()=>$('side').textContent=$('work').classList.toggle('alone')?'Show schematic':'Hide schematic';
+$('zoom').onclick=()=>$('zoom').ariaPressed=String($('sheet').classList.toggle('full'));
+toggle('mute','mic');toggle('cam','cam');$('end').onclick=hangup;addEventListener('pagehide',hangup);
+</script></body></html>
