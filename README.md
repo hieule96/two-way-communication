@@ -43,3 +43,7 @@ out the pipelines that are off, by cell id: keep the ids when editing the drawin
 
 Tested on a PC with the echo mode and with stand-ins for the board. Not yet run against
 a real board.
+
+## Author
+
+Trung Hieu Le ([@hieule96](https://github.com/hieule96))
