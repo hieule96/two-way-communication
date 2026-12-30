@@ -65,8 +65,9 @@ main.calling.alone{grid-template-columns:minmax(0,1fr)}.calling.alone #how{displ
 <div id="linkerr" class="err" role="alert"></div></div>
 <script>
 const $=id=>document.getElementById(id),form=$('form'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const post=async(path,body)=>{let r;try{r=await fetch(path,{method:'POST',body})}catch{throw Error('call_window.py is not running')}
- if(!r.ok)throw Error((await r.json()).error)};
+// Always read the reply: an unread one keeps a file open in the tab, and Chrome kills the tab at 4096 of them
+const post=async(path,body)=>{let r,reply;try{r=await fetch(path,{method:'POST',body});reply=await r.json()}catch{throw Error('call_window.py is not running')}
+ if(!r.ok)throw Error(reply.error)};
 const NAMES={audio:'Sound to the board',video:'Video to the board',speaker:'Sound from the board',remote:'Video from the board'};
 const UNITS={audio:'packets/s',video:'fps',speaker:'blocks/s',remote:'fps'};
 const worklets=`registerProcessor('mic',class extends AudioWorkletProcessor{constructor(){super();this.b=new Int16Array(960);this.n=0}
