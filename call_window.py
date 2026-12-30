@@ -315,7 +315,8 @@ class Call:
             time.sleep(max(0, due - time.monotonic()))
             link.sock.sendall(page.data)
             self.count["audio"] += 1
-            due = time.monotonic() + 0.009  # a little under 10 ms, so a late start catches up
+            # A busy PC wakes this thread late: catch up when more waits than the 9 pages ffmpeg gives at once
+            due = time.monotonic() + (0.005 if link.pages.qsize() > MAX_QUEUE // 3 else 0.009)
 
     def send_sound(self, pcm):
         link = self.links.get("audio")

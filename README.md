@@ -39,6 +39,14 @@ out the pipelines that are off, by cell id: keep the ids when editing the drawin
 
     ./call_window.py --selftest
 
+## Performance
+
+![Sound packets dropped and time between packets, before and after the timing fix](performance.svg)
+
+Measured on a PC with a stand-in for the board, 640x480 at 15 fps. When the PC is busy, the
+sound to the board now catches up instead of dropping packets: while more than 10 wait, they
+leave about 6 ms apart instead of 10. Python takes 4 to 7 % of one core and 23 MiB.
+
 ## Status
 
 Tested on a PC with the echo mode and with stand-ins for the board. Not yet run against
